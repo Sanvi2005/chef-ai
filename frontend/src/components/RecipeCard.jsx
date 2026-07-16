@@ -1,20 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { Clock, BarChart, Apple, ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Clock, BarChart, Apple, ArrowLeft, ChevronDown, ChevronUp, AlertTriangle, Volume2, VolumeX, Pause, Play, Square } from 'lucide-react';
 import ServingAdjuster from './ServingAdjuster.jsx';
 import IngredientList from './IngredientList.jsx';
 import StepChecklist from './StepChecklist.jsx';
 import SwapSuggestions from './SwapSuggestions.jsx';
+import { scaleQuantity } from '../utils/parser.js';
 
 export default function RecipeCard({ recipe, onReset }) {
   const [currentServings, setCurrentServings] = useState(recipe.servings || 2);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
+  
+  // Voice Synthesis State
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const utteranceRef = useRef(null);
 
-  // Sync servings when a new recipe is loaded
+  // Sync servings when a new recipe is loaded & cancel ongoing speech
   useEffect(() => {
     if (recipe.servings) {
       setCurrentServings(recipe.servings);
     }
     setIsDescExpanded(false);
+    
+    // Stop speaking if recipe changes or component unmounts
+    return () => {
+      window.speechSynthesis.cancel();
+    };
   }, [recipe]);
 
   const handleIncrement = () => {
@@ -25,16 +36,149 @@ export default function RecipeCard({ recipe, onReset }) {
     setCurrentServings(prev => Math.max(prev - 1, 1));
   };
 
+  // Voice Synthesis Speech Controller
+  const handlePlayVoice = () => {
+    if (isPaused) {
+      window.speechSynthesis.resume();
+      setIsPaused(false);
+      setIsPlaying(true);
+      return;
+    }
+
+    // Cancel any active speech
+    window.speechSynthesis.cancel();
+
+    // Construct text to speak out loud
+    const ingredientsText = recipe.ingredients
+      ? recipe.ingredients.map(ing => {
+          const quantity = scaleQuantity(ing.quantity, currentServings, recipe.servings || 2);
+          return `${quantity} of ${ing.name}`;
+        }).join(', ')
+      : '';
+
+    const stepsText = recipe.steps
+      ? recipe.steps.map(step => `Step ${step.stepNumber}: ${step.instruction}`).join('. ')
+      : '';
+
+    const textToSpeak = `
+      Recipe: ${recipe.recipeTitle}.
+      Description: ${recipe.description || ''}.
+      Difficulty: ${recipe.difficulty || 'Easy'}.
+      Cook time: ${recipe.cookTime || 'N/A'}.
+      Servings: ${currentServings} people.
+      Ingredients needed: ${ingredientsText}.
+      Instructions: ${stepsText}.
+      Enjoy your meal!
+    `;
+
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    utteranceRef.current = utterance;
+
+    // Handle end of speech
+    utterance.onend = () => {
+      setIsPlaying(false);
+      setIsPaused(false);
+    };
+
+    utterance.onerror = () => {
+      setIsPlaying(false);
+      setIsPaused(false);
+    };
+
+    setIsPlaying(true);
+    setIsPaused(false);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handlePauseVoice = () => {
+    window.speechSynthesis.pause();
+    setIsPaused(true);
+    setIsPlaying(false);
+  };
+
+  const handleStopVoice = () => {
+    window.speechSynthesis.cancel();
+    setIsPlaying(false);
+    setIsPaused(false);
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      
+      {/* Fallback Notice Banner */}
+      {recipe.isFallback && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-5 flex items-start space-x-4 shadow-sm">
+          <div className="p-2.5 bg-white rounded-xl shadow-sm text-amber-600 flex-shrink-0 animate-pulse">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div className="space-y-1">
+            <h4 className="text-sm font-bold">Offline Fallback Template Activated</h4>
+            <p className="text-xs opacity-90 leading-relaxed">
+              We couldn't reach the AI recipe service (it may be offline or rate-limited). We've loaded a matching high-quality cooking template from our local database instead so you can start cooking immediately!
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Back Button */}
-      <button
-        onClick={onReset}
-        className="inline-flex items-center space-x-2 text-sm font-semibold text-slate-500 hover:text-emerald-600 transition-colors focus:outline-none"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        <span>Generate another recipe</span>
-      </button>
+      <div className="flex justify-between items-center">
+        <button
+          onClick={onReset}
+          className="inline-flex items-center space-x-2 text-sm font-semibold text-slate-500 hover:text-emerald-600 transition-colors focus:outline-none"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Generate another recipe</span>
+        </button>
+
+        {/* Text To Speech Control Bar */}
+        <div className="flex items-center space-x-2 bg-slate-100/80 border border-slate-200/40 rounded-full px-3.5 py-1.5 shadow-sm">
+          <span className="text-[10px] uppercase tracking-wider font-extrabold text-slate-500 mr-1.5 flex items-center space-x-1">
+            <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Recipe Audio</span>
+          </span>
+          
+          {/* Play/Resume Button */}
+          {!isPlaying ? (
+            <button
+              onClick={handlePlayVoice}
+              className="p-1 rounded-full text-slate-600 hover:bg-white hover:text-emerald-600 transition-all active:scale-90"
+              title="Play Recipe Readout"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              onClick={handlePauseVoice}
+              className="p-1 rounded-full text-slate-600 hover:bg-white hover:text-amber-600 transition-all active:scale-90"
+              title="Pause Readout"
+            >
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            </button>
+          )}
+
+          {/* Pause Resume State indicator */}
+          {isPaused && (
+            <button
+              onClick={handlePlayVoice}
+              className="p-1 rounded-full text-emerald-600 bg-white shadow-sm transition-all animate-pulse"
+              title="Resume Readout"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+            </button>
+          )}
+
+          {/* Stop Button */}
+          {(isPlaying || isPaused) && (
+            <button
+              onClick={handleStopVoice}
+              className="p-1 rounded-full text-slate-600 hover:bg-white hover:text-red-600 transition-all active:scale-90"
+              title="Stop Readout"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Main Recipe Card */}
       <div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-sm space-y-8">
@@ -95,11 +239,11 @@ export default function RecipeCard({ recipe, onReset }) {
 
           <div className="flex items-center space-x-2.5 p-2 justify-center sm:justify-start">
             <div className="bg-emerald-50 p-2 rounded-lg text-emerald-600">
-              <Clock className="h-5 w-5" /> {/* Note: fallback placeholder for servings */}
+              <Volume2 className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Default Servings</p>
-              <p className="text-sm font-bold text-slate-800">{recipe.servings || 2}</p>
+              <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Audio Assist</p>
+              <p className="text-sm font-bold text-emerald-600">Available</p>
             </div>
           </div>
         </div>
