@@ -1,7 +1,7 @@
 # ChefAI 🍳
 
 ##Deployed link:
-🔗 [Live Demo](https://your-project-name.vercel.app)
+🔗 [Live Demo](https://chef-ai-sage.vercel.app)
 
 ChefAI is a production-ready, interactive recipe generator that transforms the contents of your fridge into curated culinary guides. Built as a demonstration of robust AI integrations and resilient React architectures, the system handles unstructured user inputs, enforces schema validation, manages slow networks, and defends against AI output failures.
 
