@@ -1,5 +1,7 @@
 # ChefAI 🍳
 
+[![Deploy to Render](https://render.com/images/deploy-to-render.svg)](https://render.com/deploy?repo=https://github.com/Sanvi2005/chef-ai)
+
 ChefAI is a production-ready, interactive recipe generator that transforms the contents of your fridge into curated culinary guides. Built as a demonstration of robust AI integrations and resilient React architectures, the system handles unstructured user inputs, enforces schema validation, manages slow networks, and defends against AI output failures.
 
 ---
