@@ -39,6 +39,10 @@ app.use((err, req, res, next) => {
 });
 
 // Start listening
-app.listen(PORT, () => {
-  console.log(`ChefAI Server is running on port ${PORT}`);
-});
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => {
+    console.log(`ChefAI Server is running on port ${PORT}`);
+  });
+}
+
+export default app;
